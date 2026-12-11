@@ -1,11 +1,17 @@
 #include "Engine.h"
 #include "Satellite.h"
+#include "Particle.h"
+#include "Player.h"
+#include "Keys.h"
 
 
 // Function prototypes
+void myKeyboardHandler(GLFWwindow* window, int key, int scancode, int action, int mods);
+void deleteParticles(GLFWwindow* window, double tDelta);
 
 
 // Global Variables
+std::bitset<5> keys{ 0x0 };
 
 
 int main(void) {
@@ -23,19 +29,20 @@ int main(void) {
 	//
 	// Setup game scene objects here
 	//
+	
+	// 1. Add Earth object
 	addObject("Earth",
 		glm::vec2(0.0f, 0.0f),
 		0.0f,
 		glm::vec2(2.0f, 2.0f),
 		"Resources\\Textures\\earth.png");
 	
-	
-	// Setup a satellite object that orbits the Earth
+
+	// 2. Setup satellite objects that orbit the Earth
 
 	// First load the satellite texture from file
 	GLuint satelliteTexture = loadTexture("Resources\\Textures\\satellite.png");
-
-
+	
 	// Setup two satellite objects with different orbit radius and speed.
 	Satellite* satellite = new Satellite(
 		1.5f,	// orbit radius
@@ -53,16 +60,23 @@ int main(void) {
 		glm::vec2(0.3f, 0.3f), // size
 		satelliteTexture); // texture
 
-
 	// Add the satellite objects to the engine so they will be updated and rendered
 	addObject("Satellite", satellite);
 	addObject("Satellite2", satellite2);
 
 
+	// 3. Setup player
+	GLuint playerTexture = loadTexture("Resources\\Textures\\player1_ship.png");
+	Player* mainPlayer = new Player(glm::vec2(0.0f, 0.0f), 0.0f, glm::vec2(0.3f, 0.3f), playerTexture, 0.5f, 45.0f);
+	addObject("player", mainPlayer);
+
+	
+
 	//
 	// Set callback functions
 	//
-	
+	setUpdateFunction(deleteParticles, false);
+	setKeyboardHandler(myKeyboardHandler);
 
 	//
 	// Setup drawing properties (enable alpha blending for transparent textures)
@@ -80,4 +94,83 @@ int main(void) {
 
 	// return success :)
 	return 0;
+}
+
+
+// Particle deletion
+void deleteParticles(GLFWwindow* window, double tDelta) {
+
+	GameObjectCollection particles = getObjectCollection("particle");
+
+	for (int i = 0; i < particles.objectCount; i++) {
+
+		Particle* p = (Particle*)particles.objectArray[i];
+
+		if (p) {
+			
+			if (!p->isStillAlive()) {
+
+				//printf("DELETE: %s\n", p->getName());
+				deleteObject(particles.objectArray[i]);
+			}
+		}
+		else {
+			// This should not happen, but capture this case for debugging!
+			printf("Attempting to delete nullptr\n");
+		}
+	}
+}
+
+
+// Keyboard handling
+
+void myKeyboardHandler(GLFWwindow* window, int key, int scancode, int action, int mods)
+{
+	// Check if the key was just pressed
+	if (action == GLFW_PRESS) {
+
+		// now check which key was pressed...
+		switch (key)
+		{
+		case GLFW_KEY_ESCAPE:
+			// If escape is pressed tell GLFW we want to close the window(and quit)
+			glfwSetWindowShouldClose(window, true);
+			break;
+
+		case GLFW_KEY_W:
+			keys[Key::W] = true;
+			break;
+		case GLFW_KEY_S:
+			keys[Key::S] = true;
+			break;
+		case GLFW_KEY_A:
+			keys[Key::A] = true;
+			break;
+		case GLFW_KEY_D:
+			keys[Key::D] = true;
+			break;
+		}
+	}
+
+	// If not pressed, check the key has just been released
+	else if (action == GLFW_RELEASE) {
+
+		// handle key release events
+		switch (key)
+		{
+
+		case GLFW_KEY_W:
+			keys[Key::W] = false;
+			break;
+		case GLFW_KEY_S:
+			keys[Key::S] = false;
+			break;
+		case GLFW_KEY_A:
+			keys[Key::A] = false;
+			break;
+		case GLFW_KEY_D:
+			keys[Key::D] = false;
+			break;
+		}
+	}
 }

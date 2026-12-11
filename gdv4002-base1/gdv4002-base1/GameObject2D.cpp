@@ -33,7 +33,7 @@ void GameObject2D::render() {
 
 	glBegin(GL_TRIANGLE_STRIP);
 
-	glColor3f(1.0f, 1.0f, 1.0f);
+	glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
 
 	glTexCoord2f(0.0f, 0.0f);
 	glVertex3f(-0.5f, -0.5f, 0.0f);

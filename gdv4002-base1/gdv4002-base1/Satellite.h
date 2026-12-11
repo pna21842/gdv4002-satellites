@@ -19,6 +19,12 @@ private:
 	// Current angle of the satellite in its orbit (radians)
 	float satelliteOrbitAngle;
 
+	// per-satellite spawn time and counter - used to generate particles from each satellite
+	float particleSpawnTime;
+	float particleSpawnCounter;
+
+	// class attribute for counter ID number (shared by ALL satellite instances so we don't end up creating particles with overlapping names)
+	static int particleCounter;
 
 public:
 
