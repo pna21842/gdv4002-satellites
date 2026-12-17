@@ -1,9 +1,8 @@
 #include "Particle.h"
 
 // Constructor
-// Note: We use an initialiser list to call the constructor of the base class (GameObject2D) to initialise the attributes we inherit from GameObject2D (position, orientation, size and textureID) before we setup our satellite specific attributes (satelliteOrbitRadius, satelliteOrbitSpeed and satelliteOrbitAngle) in the constructor body.
-
-Particle::Particle(char* initName, glm::vec2 pos, GLuint initTextureID)
+// Note: We use an initialiser list to call the constructor of the base class (GameObject2D) to initialise the attributes we inherit from GameObject2D (position, orientation, size and textureID) before we setup our particle specific attributes
+Particle::Particle(glm::vec2 pos, GLuint initTextureID)
 
 	: GameObject2D(pos, 0.0f, glm::vec2(0.05f, 0.05f), initTextureID) // this calls the constructor of the base class (GameObject2D) to initialise the attributes we inherit from GameObject2D (position, orientation, size and textureID)
 
@@ -11,8 +10,6 @@ Particle::Particle(char* initName, glm::vec2 pos, GLuint initTextureID)
 	// Store particle specific attributes
 	lifeLeft = 1.0f;
 	decayRate = 0.2f; // 0.2 per second so particle lasts 5 seconds
-
-	strcpy_s(name, 16, initName);
 }
 
 Particle::~Particle() {
@@ -51,8 +48,6 @@ void Particle::render() {
 
 	glBegin(GL_TRIANGLE_STRIP);
 
-	
-
 	// particle is white when new and fades to black as it gets older
 	glColor4f(lifeLeft, lifeLeft, lifeLeft, lifeLeft);
 
@@ -87,9 +82,4 @@ float Particle::getLifeLeft() {
 bool Particle::isStillAlive() {
 
 	return lifeLeft > 0.0f;
-}
-
-char* Particle::getName() {
-
-	return name;
 }

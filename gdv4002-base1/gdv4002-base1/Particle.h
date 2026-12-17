@@ -8,12 +8,11 @@ private:
 
 	float		lifeLeft;
 	float		decayRate;
-	char		name[16]; // Note: We don't need the name, but it's here to debug particle deletion order
 
 public:
 
 	// Constructor
-	Particle(char* initName, glm::vec2 pos, GLuint initTextureID = 0);
+	Particle(glm::vec2 pos, GLuint initTextureID = 0);
 	~Particle();
 
 	// Override the update function we inherited from GameObject2D to update the satellite's position based on its orbit around the Earth
@@ -23,5 +22,4 @@ public:
 
 	float getLifeLeft();
 	bool isStillAlive();
-	char* getName();
 };

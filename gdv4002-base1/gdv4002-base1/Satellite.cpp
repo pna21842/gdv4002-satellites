@@ -2,11 +2,6 @@
 #include "Engine.h"
 #include "Particle.h"
 
-
-// Initialise class (static) attributes
-int Satellite::particleCounter = 0;
-
-
 // Constructor
 // Note: We use an initialiser list to call the constructor of the base class (GameObject2D) to initialise the attributes we inherit from GameObject2D (position, orientation, size and textureID) before we setup our satellite specific attributes (satelliteOrbitRadius, satelliteOrbitSpeed and satelliteOrbitAngle) in the constructor body.
 
@@ -40,7 +35,7 @@ Satellite::Satellite(
 void Satellite::update(double tDelta) {
 
 	// Update the orbit angle based on the orbit speed and time delta (tDelta) since the last update
-	satelliteOrbitAngle += satelliteOrbitSpeed * tDelta;
+	satelliteOrbitAngle += satelliteOrbitSpeed * (float)tDelta;
 
 	// Recalculate the satellite's position based on its orbit radius and updated orbit angle
 	float satelliteX = cos(satelliteOrbitAngle) * satelliteOrbitRadius;
@@ -48,26 +43,14 @@ void Satellite::update(double tDelta) {
 
 	position = glm::vec2(satelliteX, satelliteY);
 
-
-	particleSpawnCounter += tDelta;
+	// Update particle spawn timer and generate new particle if needed
+	particleSpawnCounter += (float)tDelta;
 
 	if (particleSpawnCounter >= particleSpawnTime) {
 
-		char nameString[16];
-
-		if (particleCounter==0)
-			sprintf_s(nameString, 16, "particle");
-		else
-			sprintf_s(nameString, 16, "particle%d", particleCounter);
-
-		//("CREATE: %s\n", nameString);
-
-		Particle* particle = new Particle(nameString, position);
-		addObject(nameString, particle);
-
-		particleCounter += 1;
+		Particle* particle = new Particle(position);
+		addObject("particle", particle);
 
 		particleSpawnCounter = 0.0f;
 	}
-	
 }

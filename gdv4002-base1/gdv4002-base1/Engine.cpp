@@ -1,8 +1,26 @@
 #include "Engine.h"
 
-// Engine.cpp ver 1.4
+// Engine.cpp ver 1.5
 
 #define ENGINE_USE_IMGUI
+
+struct ObjectGroup {
+
+	int					count;
+	unsigned long		nextIndex;
+
+	ObjectGroup() {
+		count = 0;
+		nextIndex = 0;
+	}
+
+	ObjectGroup(int count, int nextIndex) {
+
+		this->count = count;
+		this->nextIndex = nextIndex;
+	}
+};
+
 
 #pragma region Engine variables
 
@@ -22,17 +40,21 @@ static std::map<std::string, GLuint> textureLib;
 static std::map<std::string, GameObject2D*> gameObjects;
 
 // count number of instances of a given object name in gameObjects
-static std::map<std::string, int> objectCount;
+static std::map<std::string, ObjectGroup> objectGroup;
+
+
+// monotonically increasing index counter for objects in a particular collection (keys that start with the same sub-string)
+
 
 static bool _showAxisLines = true;
 
 static glm::vec4 backgroundColour(0.0f, 0.0f, 0.0f, 1.0f);
 
 static RenderFn overrideRenderFn = nullptr;
+static UpdateFn preUpdateFn = nullptr;
 static UpdateFn overrideUpdateFn = nullptr;
+static UpdateFn postUpdateFn = nullptr;
 static ResizeFn resizeFn = nullptr;
-
-static bool __overrideUpdate;
 
 #pragma endregion
 
@@ -129,6 +151,13 @@ int engineInit(const char* windowTitle, int initWidth, int initHeight, float ini
 	glDepthFunc(GL_LESS);
 	glFrontFace(GL_CCW);
 	
+	//
+	// Setup drawing properties (enable alpha blending for transparent textures)
+	//
+	glEnable(GL_BLEND);
+	glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+	glDepthFunc(GL_ALWAYS);
+
 #ifdef ENGINE_USE_IMGUI
 
 	// Initialise imgui
@@ -166,30 +195,31 @@ void engineMainLoop() {
 		gameClock->tick();
 		double tDelta = gameClock->gameTimeDelta();
 
-		// Update game environment
-		if (__overrideUpdate) {
-
-			// override completely the update function call
-			if (overrideUpdateFn != nullptr) {
-
-				overrideUpdateFn(window, tDelta);
-			}
-		}
-		else {
-
-			// don't override update - call default which called update on each game object...
-			defaultUpdateScene(tDelta);
-
-			// ...then if an update function is given, call this after the above default update
-			if (overrideUpdateFn != nullptr) {
-
-				overrideUpdateFn(window, tDelta);
-			}
-		}
-			
 		// Poll events ie. user input (key presses, mouse events)
 		glfwPollEvents();
 
+		// Check if game want to do per-frame prep before we start update
+		if (preUpdateFn != nullptr) {
+
+			preUpdateFn(window, tDelta);
+		}
+
+		// If an update override is given call this, otherwise call the default update function that calls update on all game objects
+		if (overrideUpdateFn != nullptr) {
+
+			overrideUpdateFn(window, tDelta);
+		}
+		else {
+
+			defaultUpdateScene(tDelta);
+		}
+
+		// Post-update for game objects (used for safe deletion from the game object collection for example)
+		if (postUpdateFn != nullptr) {
+
+			postUpdateFn(window, tDelta);
+		}
+		
 		// Render current frame
 		defaultRenderScene();
 
@@ -233,12 +263,34 @@ void setRenderFunction(RenderFn fn) {
 	overrideRenderFn = fn;
 }
 
-// Set update function - once set our own game update code will be used
-void setUpdateFunction(UpdateFn fn, bool overrideUpdate) {
+// Set update functions
+
+void setPreUpdateFunction(UpdateFn fn) {
+
+	preUpdateFn = fn;
+}
+
+void setUpdateFunction(UpdateFn fn) {
 
 	overrideUpdateFn = fn;
-	__overrideUpdate = overrideUpdate;
 }
+
+// Depricated function - prefer setPostUpdateFunction below.  This is included for compatibility with workshop handbook 1.0.
+// If overrideMainUpdate is true, overrideUpdateFn is set, otherwise we set the postUpdateFn.  Ver 1.4 of the engine would call fn *after* the default per-object update step if the 2nd parameter was false.  In ver 1.5, this is handled by the post update callback.
+void setUpdateFunction(UpdateFn fn, bool overrideMainUpdate) {
+
+	if (overrideMainUpdate)
+		overrideUpdateFn = fn;
+	else
+		postUpdateFn = fn;
+}
+
+void setPostUpdateFunction(UpdateFn fn) {
+
+	postUpdateFn = fn;
+}
+
+// Set resize function
 
 void setResizeFunction(ResizeFn fn) {
 
@@ -298,40 +350,30 @@ GameObject2D* addObject(const char* name, GameObject2D* newObject) {
 
 	if (newObject) {
 
-		// If object created successfully setup string for new object 'key'
-		string keyString;
-		string collectionName = string(""); // existing collection name if present
+		string objectName = string(name);
 
 		// Find out if object exists and set name key
-		auto objectCountIter = objectCount.begin();
-		while (objectCountIter != objectCount.end()) {
+		auto objectCountIter = objectGroup.find(objectName);
 
-			if (string(name).find(objectCountIter->first) != std::string::npos) {
-				
-				collectionName = objectCountIter->first;
-				break;
-			}
-			else {
+		if (objectCountIter == objectGroup.end()) {
 
-				objectCountIter++;
-			}
-		}
+			// name not registered so insert first count instance as-is (we don't append a counter number for first instance) so single instance objects are not impacted.
+			gameObjects[objectName] = newObject;
+			objectGroup[objectName] = ObjectGroup(1, 1); // insert and initialise object counter key and index with a value of 1
 
-		if (objectCountIter == objectCount.end()) {
-
-			// name not registered so insert first count instance
-			objectCount[name] = 1; // insert and initialise key with a value of 1
-			keyString = string(name);
+			//printf("engine add object: %s\n", objectName.c_str());
 		}
 		else {
 
-			// name does exist so increase count
-			objectCount[collectionName] = objectCount[collectionName] + 1; // pre-increment count against 'name'
-			keyString = string(name) + to_string(objectCount[collectionName]);
-		}
+			// name does exist so pre-increment counter
+			objectGroup[objectName].count += 1;
+			objectGroup[objectName].nextIndex += 1;
 
-		// Store object
-		gameObjects[keyString] = newObject;
+			string keyString = objectName + to_string(objectGroup[objectName].nextIndex);
+			gameObjects[keyString] = newObject;
+
+			//printf("engine add object: %s\n", keyString.c_str());
+		}
 	}
 
 	// return pointer to new object in case it's needed for further setup
@@ -357,10 +399,10 @@ GameObject2D* getObject(const char* key) {
 GameObjectCollection getObjectCollection(const char* key) {
 
 	// Find out if object exists and set name key
-	auto objectCountIter = objectCount.find(key);
+	auto objectCountIter = objectGroup.find(key);
 
 	// Check at least one object has the key
-	if (objectCountIter == objectCount.end()) {
+	if (objectCountIter == objectGroup.end()) {
 
 		// If key not present return empty collection (0, nullptr)
 		return GameObjectCollection();
@@ -368,7 +410,7 @@ GameObjectCollection getObjectCollection(const char* key) {
 	else {
 
 		// Use count array to size collection
-		GameObjectCollection collection = GameObjectCollection(objectCount[key]);
+		GameObjectCollection collection = GameObjectCollection(objectGroup[key].count);
 
 		// Iterate through object list and get those with keys that match
 		int insertIndex = 0;
@@ -389,6 +431,8 @@ GameObjectCollection getObjectCollection(const char* key) {
 // Delete the game object with key 'key' and return true if successful, false otherwise.  This matches key *exactly*, it does not do a partial match
 bool deleteObject(const char* key) {
 
+	bool objectErased = false;
+
 	auto iter = gameObjects.find(key);
 
 	if (iter != gameObjects.end()) {
@@ -401,30 +445,21 @@ bool deleteObject(const char* key) {
 		iter->second = nullptr;
 
 		gameObjects.erase(iter);
+		objectErased = true;
 
 		// Now we need to string-match objKey to the objectCount array.
 		// objectCount keys are a substring of gameObject keys that have numbers appended to differentiate.  When found we decrement the count.
-		for (auto countIter = objectCount.begin(); countIter != objectCount.end(); countIter++) {
+		for (auto countIter = objectGroup.begin(); countIter != objectGroup.end(); countIter++) {
 
 			if (objKey.find(countIter->first) != std::string::npos) {
 
-				countIter->second = countIter->second - 1; // decrement count
-
-				/*if (countIter->second == 0) {
-
-					objectCount.erase(countIter);
-				}*/
-
+				countIter->second.count -= 1; // decrement count
 				break;
 			}
 		}
-
-		return true;
 	}
-	else {
-
-		return false;
-	}
+	
+	return objectErased;
 }
 
 // Delete the game object pointed to by objectPtr and return true if successful, false otherwise.  It is assumed 1 instance if each objectPtr exists in the object list maintained by the engine.  If this is not the case then the first instance of the pointer only is deleted.
@@ -438,6 +473,7 @@ bool deleteObject(GameObject2D* objectPtr) {
 
 			// Object to delete found - first store key string
 			string objKey = iter->first;
+			//cout << "**deleting " << objKey << endl;
 
 			// delete from gameObjects
 			delete iter->second;
@@ -448,17 +484,11 @@ bool deleteObject(GameObject2D* objectPtr) {
 
 			// Now we need to string-match objKey to the objectCount array.
 			// objectCount keys are a substring of gameObject keys that have numbers appended to differentiate.  When found we decrememt the count.
-			for (auto countIter = objectCount.begin(); countIter != objectCount.end(); countIter++) {
+			for (auto countIter = objectGroup.begin(); countIter != objectGroup.end(); countIter++) {
 
 				if (objKey.find(countIter->first) != std::string::npos) {
 
-					countIter->second = countIter->second - 1; // decrement count
-
-					/*if (countIter->second == 0) {
-
-						objectCount.erase(countIter);
-					}*/
-
+					countIter->second.count -= 1; // decrement count
 					break;
 				}
 			}
@@ -491,17 +521,11 @@ int deleteMatchingObjects(const char* key) {
 
 			// Now we need to string-match objKey to the objectCount array.
 			// objectCount keys are a substring of gameObject keys that have numbers appended to differentiate.  When found we decrememt the count.
-			for (auto countIter = objectCount.begin(); countIter != objectCount.end(); countIter++) {
+			for (auto countIter = objectGroup.begin(); countIter != objectGroup.end(); countIter++) {
 
 				if (objKey.find(countIter->first) != std::string::npos) {
 
-					countIter->second = countIter->second - 1; // decrement count
-
-					/*if (countIter->second == 0) {
-
-						objectCount.erase(countIter);
-					}*/
-
+					countIter->second.count -= 1; // decrement count
 					break;
 				}
 			}
@@ -515,6 +539,11 @@ int deleteMatchingObjects(const char* key) {
 	return eraseCount;
 }
 
+
+GLFWwindow* getWindow() {
+
+	return window;
+}
 
 void showAxisLines() {
 
@@ -564,7 +593,7 @@ void setBackgroundColour(glm::vec4 newColour) {
 
 int getObjectCounts(string key) {
 
-	return objectCount[key];
+	return objectGroup[key].count;
 }
 
 #pragma endregion
@@ -745,9 +774,9 @@ void defaultKeyboardHandler(GLFWwindow* window, int key, int scancode, int actio
 void listObjectCounts() {
 
 	printf("\nObject key counts...\n");
-	for (auto iter = objectCount.begin(); iter != objectCount.end(); iter++) {
+	for (auto iter = objectGroup.begin(); iter != objectGroup.end(); iter++) {
 
-		printf("%s has count %d\n", iter->first.c_str(), iter->second);
+		printf("%s has count %d; ", iter->first.c_str(), iter->second.count);
 	}
 	printf("\n");
 }

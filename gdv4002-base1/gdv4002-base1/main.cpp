@@ -7,8 +7,8 @@
 
 // Function prototypes
 void myKeyboardHandler(GLFWwindow* window, int key, int scancode, int action, int mods);
-void deleteParticles(GLFWwindow* window, double tDelta);
-
+void postUpdate(GLFWwindow* window, double tDelta);
+void deleteParticles();
 
 // Global Variables
 std::bitset<5> keys{ 0x0 };
@@ -62,7 +62,7 @@ int main(void) {
 
 	// Add the satellite objects to the engine so they will be updated and rendered
 	addObject("Satellite", satellite);
-	addObject("Satellite2", satellite2);
+	addObject("Satellite", satellite2);
 
 
 	// 3. Setup player
@@ -75,15 +75,8 @@ int main(void) {
 	//
 	// Set callback functions
 	//
-	setUpdateFunction(deleteParticles, false);
+	setUpdateFunction(postUpdate, false);
 	setKeyboardHandler(myKeyboardHandler);
-
-	//
-	// Setup drawing properties (enable alpha blending for transparent textures)
-	//
-	glEnable(GL_BLEND);
-	glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-	glDepthFunc(GL_ALWAYS);
 
 
 	// Enter main loop - this handles update and render calls
@@ -97,26 +90,54 @@ int main(void) {
 }
 
 
+// Handle update after each object's update has been processed
+void postUpdate(GLFWwindow* window, double tDelta) {
+
+	// Get player to track mouse
+	
+	// Get mouse coords in screen coordinate space
+	double xpos, ypos;
+	glfwGetCursorPos(window, &xpos, &ypos);
+	
+	// get window size in screen coordinates (excludes title bar and borders)
+	int winWidth = 0, winHeight = 0;
+	glfwGetWindowSize(window, &winWidth, &winHeight);
+
+	// normalise (invert y as viewplane y axis direction opposite that of window y axis)
+	glm::vec2 normalisedPos = glm::vec2(xpos / (double)winWidth, 1.0f - ypos / (double)winHeight);
+
+	// map to world coords within the viewplane
+	glm::vec2 mouseViewplaneCoord = glm::vec2(
+		(normalisedPos.x - 0.5f) * getViewplaneWidth(),
+		(normalisedPos.y - 0.5f) * getViewplaneHeight()
+	);
+
+	if (GameObject2D* player = getObject("player")) {
+
+		// get vector from player's position to mouse cursor in viewplane coords
+		glm::vec2 directionToMouse = mouseViewplaneCoord - player->position;
+
+		// set player's orientation to angle of direction vector, so player turns to location of mouse cursor
+		player->orientation = std::atan2(directionToMouse.y, directionToMouse.x);
+	}
+	
+
+	// delete particles that have reached end of life in current frame
+	deleteParticles();
+}
+
 // Particle deletion
-void deleteParticles(GLFWwindow* window, double tDelta) {
+void deleteParticles() {
 
 	GameObjectCollection particles = getObjectCollection("particle");
 
 	for (int i = 0; i < particles.objectCount; i++) {
 
 		Particle* p = (Particle*)particles.objectArray[i];
+	
+		if (p->isStillAlive() == false) {
 
-		if (p) {
-			
-			if (!p->isStillAlive()) {
-
-				//printf("DELETE: %s\n", p->getName());
-				deleteObject(particles.objectArray[i]);
-			}
-		}
-		else {
-			// This should not happen, but capture this case for debugging!
-			printf("Attempting to delete nullptr\n");
+			deleteObject(particles.objectArray[i]);
 		}
 	}
 }

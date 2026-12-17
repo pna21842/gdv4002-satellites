@@ -1,6 +1,6 @@
 #pragma once
 
-// Engine.h ver 1.4
+// Engine.h ver 1.5
 
 #include "GraphicsCore.h"
 
@@ -82,8 +82,11 @@ void engineShutdown();
 // Event registration
 //
 void setKeyboardHandler(GLFWkeyfun newKeyboardHandler);
-void setRenderFunction(RenderFn fn); 
-void setUpdateFunction(UpdateFn fn, bool overrideUpdate = true); // if overrideUpdate = true, fn completely replaces the update function in the engine (behaviour of previous version).  If false then fn is called *after* the default update.
+void setRenderFunction(RenderFn fn);
+void setPreUpdateFunction(UpdateFn fn);
+void setUpdateFunction(UpdateFn fn);
+void setUpdateFunction(UpdateFn fn, bool overrideMainUpdate); // depricated
+void setPostUpdateFunction(UpdateFn fn);
 void setResizeFunction(ResizeFn fn);
 
 //
@@ -118,7 +121,7 @@ bool deleteObject(GameObject2D* objectPtr);
 // Delete any object where the key partially matches 'key'.  Unlike deleteObject, this can be used to remove groups of like-named objects.  The function returns 0 if no objects matched and nothing was deleted, otherwise it returns the number of elements removed.
 int deleteMatchingObjects(const char* key);
 
-
+GLFWwindow* getWindow();
 void showAxisLines();
 void hideAxisLines();
 bool axisLinesVisible();
@@ -131,6 +134,8 @@ glm::vec4 getBackgroundColour();
 void setBackgroundColour(glm::vec4 newColour);
 
 int getObjectCounts(std::string key);
+
+
 
 //
 // Test functions

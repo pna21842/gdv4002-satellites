@@ -23,9 +23,6 @@ private:
 	float particleSpawnTime;
 	float particleSpawnCounter;
 
-	// class attribute for counter ID number (shared by ALL satellite instances so we don't end up creating particles with overlapping names)
-	static int particleCounter;
-
 public:
 
 	// Constructor
